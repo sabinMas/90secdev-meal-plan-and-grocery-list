@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0f1115">
+<title>Meal Planner & Grocery List</title>
+<style>
+  :root{
+    --bg:#0f1115;
+    --surface:#171a21;
+    --surface-2:#1f232c;
+    --surface-3:#272c37;
+    --line:#2d3340;
+    --text:#e7eaf0;
+    --muted:#8b93a3;
+    --accent:#7c9cff;
+    --accent-dim:#3a4a7a;
+    --green:#4ec98a;
+    --red:#ff6b6b;
+    --radius:14px;
+    --shadow:0 6px 20px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:15px;
+    line-height:1.4;
+    padding-bottom:environment(safe-area-inset-bottom);
+  }
+  h1,h2,h3{margin:0;font-weight:650;}
+  button{font-family:inherit;color:inherit;cursor:pointer;}
+
+  /* ---- Layout ---- */
+  header{
+    position:sticky;top:0;z-index:50;
+    background:linear-gradient(180deg,var(--bg),rgba(15,17,21,.92));
+    backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line);
+    padding:14px 16px;
+    display:flex;align-items:center;gap:12px;
+  }
+  header h1{font-size:18px;flex:1;letter-spacing:.2px;}
+  header h1 span{color:var(--accent);}
+  .tabs{display:flex;gap:4px;background:var(--surface-2);padding:4px;border-radius:12px;}
+  .tabs button{
+    border:0;background:transparent;color:var(--muted);
+    padding:7px 14px;border-radius:9px;font-size:14px;font-weight:600;
+    transition:.15s;position:relative;
+  }
+  .tabs button.active{background:var(--accent);color:#0b0e14;}
+  .tabs button .badge{
+    display:inline-block;min-width:16px;height:16px;line-height:16px;
+    font-size:11px;border-radius:8px;background:var(--surface-3);
+    color:var(--text);margin-left:5px;padding:0 4px;vertical-align:middle;
+  }
+  .tabs button.active .badge{background:rgba(0,0,0,.25);color:#0b0e14;}
+
+  main{padding:16px;max-width:1200px;margin:0 auto;}
+  .view{display:none;}
+  .view.active{display:block;}
+
+  /* ---- Meal library (sidebar / top strip) ---- */
+  .plan-layout{display:grid;grid-template-columns:260px 1fr;gap:18px;align-items:start;}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);}
+  .panel-head{
+    padding:12px 14px;border-bottom:1px solid var(--line);
+    display:flex;align-items:center;gap:8px;
+  }
+  .panel-head h2{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;flex:1;}
+  .panel-body{padding:12px;}
+
+  .library-list{display:flex;flex-direction:column;gap:8px;max-height:70vh;overflow:auto;}
+  .meal-card{
+    background:var(--surface-2);border:1px solid var(--line);border-radius:11px;
+    padding:10px 12px;cursor:grab;user-select:none;transition:.12s;
+    display:flex;flex-direction:column;gap:3px;position:relative;
+  }
+  .meal-card:active{cursor:grabbing;}
+  .meal-card.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-dim);}
+  .meal-card.dragging{opacity:.4;}
+  .meal-card .m-name{font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px;}
+  .meal-card .m-ings{font-size:12px;color:var(--muted);line-height:1.35;}
+  .meal-card .m-del{
+    position:absolute;top:6px;right:6px;border:0;background:transparent;
+    color:var(--muted);font-size:16px;width:24px;height:24px;border-radius:6px;
+    display:none;align-items:center;justify-content:center;line-height:1;
+  }
+  .meal-card:hover .m-del{display:flex;}
+  .meal-card .m-del:hover{background:var(--surface-3);color:var(--red);}
+  .dot{width:9px;height:9px;border-radius:50%;flex:none;}
+
+  .hint{font-size:12px;color:var(--muted);margin:2px 0 10px;}
+
+  /* ---- Week grid ---- */
+  .week{
+    display:grid;grid-template-columns:70px repeat(3,1fr);
+    gap:8px;align-items:stretch;
+  }
+  .grid-head{
+    font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;
+    text-align:center;padding:4px 0;font-weight:700;
+  }
+  .day-label{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font-size:12px;font-weight:700;color:var(--text);background:var(--surface);
+    border:1px solid var(--line);border-radius:11px;padding:6px 2px;
+  }
+  .day-label small{color:var(--muted);font-weight:500;font-size:10px;}
+  .slot{
+    background:var(--surface);border:1px dashed var(--line);border-radius:11px;
+    min-height:66px;padding:7px;display:flex;flex-direction:column;gap:5px;
+    transition:.12s;
+  }
+  .slot.droptarget{border-color:var(--accent);background:var(--surface-2);}
+  .slot.tap-ready{border-style:solid;border-color:var(--accent-dim);background:var(--surface-2);cursor:pointer;}
+  .slot-meal{
+    background:var(--surface-2);border:1px solid var(--line);border-left:3px solid var(--accent);
+    border-radius:8px;padding:6px 22px 6px 8px;font-size:12.5px;font-weight:600;
+    display:flex;flex-direction:column;gap:5px;cursor:grab;position:relative;
+  }
+  .slot-meal .sm-name{line-height:1.3;}
+  .slot-meal .sm-del{
+    position:absolute;top:4px;right:4px;
+    border:0;background:transparent;color:var(--muted);font-size:15px;line-height:1;
+    padding:0;width:18px;height:18px;flex:none;
+  }
+  .slot-meal .sm-del:hover{color:var(--red);}
+  .sm-serv{display:flex;align-items:center;gap:0;}
+  .sm-serv .serv-btn{
+    border:1px solid var(--line);background:var(--surface-3);color:var(--text);
+    width:20px;height:20px;border-radius:6px;font-size:14px;line-height:1;padding:0;
+    display:flex;align-items:center;justify-content:center;font-weight:700;
+  }
+  .sm-serv .serv-btn:hover{border-color:var(--accent);color:var(--accent);}
+  .sm-serv .serv-n{min-width:34px;text-align:center;font-size:11px;color:var(--muted);font-weight:600;}
+
+  /* ---- Buttons / inputs ---- */
+  .btn{
+    border:1px solid var(--line);background:var(--surface-2);color:var(--text);
+    padding:8px 14px;border-radius:10px;font-size:13px;font-weight:600;transition:.12s;
+  }
+  .btn:hover{background:var(--surface-3);}
+  .btn.primary{background:var(--accent);color:#0b0e14;border-color:var(--accent);}
+  .btn.primary:hover{filter:brightness(1.08);}
+  .btn.ghost{background:transparent;}
+  .btn.small{padding:5px 10px;font-size:12px;}
+  .btn.danger:hover{color:var(--red);border-color:var(--red);}
+
+  input,textarea{
+    width:100%;background:var(--surface-2);border:1px solid var(--line);
+    border-radius:10px;color:var(--text);padding:9px 11px;font-size:14px;font-family:inherit;
+  }
+  input:focus,textarea:focus{outline:none;border-color:var(--accent);}
+  textarea{resize:vertical;min-height:64px;}
+  label.field{display:block;margin-bottom:10px;}
+  label.field span{display:block;font-size:12px;color:var(--muted);margin-bottom:5px;font-weight:600;}
+
+  /* ---- Modal ---- */
+  .overlay{
+    position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100;
+    display:none;align-items:center;justify-content:center;padding:16px;
+  }
+  .overlay.open{display:flex;}
+  .modal{
+    background:var(--surface);border:1px solid var(--line);border-radius:16px;
+    width:100%;max-width:420px;box-shadow:var(--shadow);max-height:90vh;overflow:auto;
+  }
+  .modal-head{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;}
+  .modal-head h3{font-size:16px;flex:1;}
+  .modal-body{padding:18px;}
+  .modal-foot{padding:14px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;}
+  .close-x{border:0;background:transparent;color:var(--muted);font-size:22px;line-height:1;padding:0 4px;}
+  .swatches{display:flex;gap:8px;flex-wrap:wrap;}
+  .swatches button{width:28px;height:28px;border-radius:50%;border:2px solid transparent;}
+  .swatches button.on{border-color:#fff;}
+
+  /* ---- Grocery list ---- */
+  .grocery-wrap{max-width:640px;margin:0 auto;}
+  .grocery-bar{display:flex;gap:8px;margin-bottom:14px;align-items:center;flex-wrap:wrap;}
+  .grocery-bar .count{color:var(--muted);font-size:13px;flex:1;}
+  .cat-group{margin-bottom:18px;}
+  .cat-group h3{font-size:12px;color:var(--accent);text-transform:uppercase;letter-spacing:.7px;margin-bottom:8px;padding-left:2px;}
+  .g-item{
+    display:flex;align-items:center;gap:11px;background:var(--surface);
+    border:1px solid var(--line);border-radius:11px;padding:11px 13px;margin-bottom:7px;
+    cursor:pointer;transition:.12s;
+  }
+  .g-item:hover{border-color:var(--surface-3);}
+  .g-item .check{
+    width:22px;height:22px;border-radius:7px;border:2px solid var(--muted);flex:none;
+    display:flex;align-items:center;justify-content:center;transition:.12s;
+  }
+  .g-item .check svg{width:13px;height:13px;opacity:0;}
+  .g-item.done .check{background:var(--green);border-color:var(--green);}
+  .g-item.done .check svg{opacity:1;}
+  .g-item .g-text{flex:1;}
+  .g-item .g-name{font-weight:600;font-size:14px;}
+  .g-item .g-qty{font-size:12px;color:var(--muted);}
+  .g-item.done .g-name,.g-item.done .g-qty{text-decoration:line-through;color:var(--muted);}
+
+  .empty{
+    text-align:center;color:var(--muted);padding:50px 20px;
+    border:1px dashed var(--line);border-radius:var(--radius);
+  }
+  .empty .big{font-size:38px;margin-bottom:10px;}
+
+  .toast{
+    position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);
+    background:var(--surface-3);color:var(--text);padding:11px 18px;border-radius:12px;
+    box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.25s;z-index:200;font-size:13px;
+    border:1px solid var(--line);
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+  /* ---- Mobile ---- */
+  @media (max-width:760px){
+    header{flex-wrap:wrap;gap:10px;padding:12px;}
+    header h1{font-size:16px;flex:1 1 100%;order:-1;}
+    main{padding:12px;}
+    .plan-layout{grid-template-columns:1fr;gap:14px;}
+    .library-list{flex-direction:row;overflow-x:auto;max-height:none;padding-bottom:4px;}
+    .library-list .meal-card{min-width:170px;flex:none;}
+    .week{grid-template-columns:52px repeat(3,1fr);gap:6px;}
+    .slot{min-height:58px;padding:5px;}
+    .grid-head{font-size:9px;}
+    .day-label{font-size:11px;padding:4px 1px;}
+    .meal-card .m-del{display:flex;}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🍽 <span>Meal</span> Planner</h1>
+  <div class="tabs">
+    <button id="tab-plan" class="active" onclick="switchView('plan')">Plan</button>
+    <button id="tab-grocery" onclick="switchView('grocery')">Grocery <span class="badge" id="gBadge">0</span></button>
+  </div>
+</header>
+
+<main>
+  <!-- PLAN VIEW -->
+  <section id="view-plan" class="view active">
+    <div class="plan-layout">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Meals</h2>
+          <button class="btn primary small" onclick="openMealModal()">+ New</button>
+        </div>
+        <div class="panel-body">
+          <p class="hint" id="libHint">Drag a meal onto a slot, or tap a meal then tap a slot.</p>
+          <div class="library-list" id="library"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>This Week</h2>
+          <button class="btn ghost small danger" onclick="clearWeek()">Clear week</button>
+        </div>
+        <div class="panel-body">
+          <div class="week" id="week"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GROCERY VIEW -->
+  <section id="view-grocery" class="view">
+    <div class="grocery-wrap">
+      <div class="grocery-bar">
+        <span class="count" id="gCount"></span>
+        <button class="btn ghost small" onclick="toggleChecked()" id="toggleCheckedBtn">Hide checked</button>
+        <button class="btn ghost small danger" onclick="uncheckAll()">Uncheck all</button>
+      </div>
+      <div id="grocery"></div>
+    </div>
+  </section>
+</main>
+
+<!-- Meal editor modal -->
+<div class="overlay" id="mealOverlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="mealModalTitle">New Meal</h3>
+      <button class="close-x" onclick="closeMealModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <label class="field">
+        <span>Meal name</span>
+        <input id="mealName" placeholder="e.g. Chicken Stir-Fry" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>Serves (amounts below are for this many)</span>
+        <input id="mealServings" type="number" min="1" step="1" value="2">
+      </label>
+      <label class="field">
+        <span>Ingredients — one per line (e.g. "2 Chicken breast" or "Soy sauce")</span>
+        <textarea id="mealIngs" placeholder="2 Chicken breast&#10;1 Bell pepper&#10;Soy sauce&#10;Rice"></textarea>
+      </label>
+      <label class="field">
+        <span>Color</span>
+        <div class="swatches" id="swatches"></div>
+      </label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" onclick="closeMealModal()">Cancel</button>
+      <button class="btn primary" onclick="saveMeal()">Save Meal</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =======================================================================
+   Meal Planner & Grocery List — single file, no dependencies.
+   State persists in localStorage. Supports drag-drop + tap-to-assign.
+   ======================================================================= */
+
+const STORE_KEY = 'mealPlanner.v1';
+const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const DAY_FULL = {Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday',Sun:'Sunday'};
+const SLOTS = ['breakfast','lunch','dinner'];
+const SLOT_LABEL = {breakfast:'Breakfast',lunch:'Lunch',dinner:'Dinner'};
+const COLORS = ['#7c9cff','#4ec98a','#ffb454','#ff6b9d','#c792ea','#56d4dd','#ff6b6b','#9ccc65'];
+
+// Guess a store aisle/category from an ingredient name so the list is organized.
+const CATEGORIES = [
+  ['Produce', ['lettuce','tomato','onion','garlic','pepper','spinach','carrot','potato','broccoli','cucumber','avocado','lemon','lime','apple','banana','berry','berries','kale','celery','mushroom','zucchini','corn','cilantro','basil','parsley','ginger','cabbage','squash','herb','greens','scallion','lime','orange','grape','mango']],
+  ['Meat & Seafood', ['chicken','beef','pork','bacon','sausage','turkey','salmon','shrimp','fish','steak','ground','ham','tuna','cod','tilapia','lamb','mince']],
+  ['Dairy & Eggs', ['milk','cheese','butter','yogurt','egg','cream','parmesan','mozzarella','cheddar','feta','sour cream']],
+  ['Bakery', ['bread','bun','bagel','tortilla','roll','pita','naan','croissant','baguette','wrap']],
+  ['Pantry', ['rice','pasta','flour','sugar','oil','vinegar','sauce','beans','lentil','broth','stock','can','tomato paste','spice','salt','pepper','cumin','paprika','oregano','noodle','quinoa','oats','honey','syrup','peanut','nut','seed','cereal','soy']],
+  ['Frozen', ['frozen','ice cream','pea','peas']],
+];
+function categoryOf(name){
+  const n = name.toLowerCase();
+  for(const [cat,words] of CATEGORIES){
+    if(words.some(w=>n.includes(w))) return cat;
+  }
+  return 'Other';
+}
+const CAT_ORDER = ['Produce','Meat & Seafood','Dairy & Eggs','Bakery','Pantry','Frozen','Other'];
+
+/* ---------------- State ---------------- */
+let state = loadState();
+
+function defaultState(){
+  const plan = {};
+  DAYS.forEach(d=>{ plan[d]={}; SLOTS.forEach(s=>plan[d][s]=null); });
+  return {
+    meals: seedMeals(),
+    plan,
+    checked: {},   // key: ingredient-name|qty  -> true
+  };
+}
+
+function seedMeals(){
+  const mk=(name,color,servings,ings)=>({id:uid(),name,color,servings,ings});
+  return [
+    mk('Oatmeal & Berries','#9ccc65',1,['1 cup Oats','1 cup Milk','1 cup Berries','Honey']),
+    mk('Chicken Stir-Fry','#7c9cff',2,['2 Chicken breast','1 Bell pepper','1 Broccoli','2 tbsp Soy sauce','1 cup Rice']),
+    mk('Greek Salad','#4ec98a',2,['1 Cucumber','2 Tomato','1 Onion','100g Feta','Olive oil']),
+    mk('Spaghetti Bolognese','#ff6b6b',4,['400g Ground beef','1 Onion','2 Garlic','1 can Tomato sauce','300g Pasta']),
+    mk('Avocado Toast','#ffb454',1,['2 Bread','1 Avocado','2 Egg','Salt','Pepper']),
+    mk('Taco Night','#ff6b9d',4,['400g Ground beef','6 Tortilla','1 Lettuce','1 Tomato','100g Cheddar']),
+  ];
+}
+
+function loadState(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(!raw) return defaultState();
+    const s = JSON.parse(raw);
+    if(!s.meals||!s.plan) return defaultState();
+    s.checked = s.checked||{};
+    // backfill base servings on any older meals
+    s.meals.forEach(m=>{ if(typeof m.servings!=='number'||m.servings<1) m.servings=2; });
+    // make sure plan has all days/slots, and migrate legacy string entries to {mealId,servings}
+    DAYS.forEach(d=>{
+      s.plan[d]=s.plan[d]||{};
+      SLOTS.forEach(sl=>{
+        let entry=s.plan[d][sl];
+        if(!entry){ s.plan[d][sl]=null; return; }
+        if(typeof entry==='string'){
+          const m=s.meals.find(x=>x.id===entry);
+          s.plan[d][sl]= m ? {mealId:entry, servings:m.servings} : null;
+        }else if(typeof entry.servings!=='number'||entry.servings<1){
+          entry.servings=2;
+        }
+      });
+    });
+    return s;
+  }catch(e){ return defaultState(); }
+}
+function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+function uid(){ return Math.random().toString(36).slice(2,9); }
+function mealById(id){ return state.meals.find(m=>m.id===id); }
+function baseServings(id){ const m=mealById(id); return (m&&m.servings>=1)?m.servings:2; }
+
+/* ---------------- Rendering ---------------- */
+function renderLibrary(){
+  const el = document.getElementById('library');
+  el.innerHTML='';
+  if(state.meals.length===0){
+    el.innerHTML='<p class="hint">No meals yet. Tap “+ New” to add one.</p>';
+    return;
+  }
+  state.meals.forEach(m=>{
+    const card = document.createElement('div');
+    card.className='meal-card'+(selectedMealId===m.id?' selected':'');
+    card.draggable=true;
+    card.dataset.id=m.id;
+    const ings = m.ings.slice(0,4).join(', ') + (m.ings.length>4?'…':'');
+    card.innerHTML=`
+      <div class="m-name"><span class="dot" style="background:${m.color}"></span>${esc(m.name)}</div>
+      <div class="m-ings">Serves ${m.servings} · ${esc(ings)||'No ingredients'}</div>
+      <button class="m-del" title="Edit / delete" data-id="${m.id}">✎</button>`;
+    // drag
+    card.addEventListener('dragstart',e=>{
+      dragMealId=m.id; dragFrom=null; card.classList.add('dragging');
+      e.dataTransfer.effectAllowed='copy';
+      try{e.dataTransfer.setData('text/plain',m.id);}catch(_){}
+    });
+    card.addEventListener('dragend',()=>card.classList.remove('dragging'));
+    // tap select
+    card.addEventListener('click',e=>{
+      if(e.target.closest('.m-del')){ openMealModal(m.id); return; }
+      selectMeal(m.id);
+    });
+    el.appendChild(card);
+  });
+}
+
+function renderWeek(){
+  const el = document.getElementById('week');
+  el.innerHTML='';
+  // header row
+  el.appendChild(headCell(''));
+  SLOTS.forEach(s=>el.appendChild(headCell(SLOT_LABEL[s])));
+  // day rows
+  DAYS.forEach(day=>{
+    const lbl=document.createElement('div');
+    lbl.className='day-label';
+    lbl.innerHTML=`${day}`;
+    el.appendChild(lbl);
+    SLOTS.forEach(slot=>{
+      el.appendChild(buildSlot(day,slot));
+    });
+  });
+}
+function headCell(t){ const d=document.createElement('div'); d.className='grid-head'; d.textContent=t; return d; }
+
+function buildSlot(day,slot){
+  const cell=document.createElement('div');
+  cell.className='slot';
+  cell.dataset.day=day; cell.dataset.slot=slot;
+  const entry=state.plan[day][slot];
+
+  if(selectedMealId) cell.classList.add('tap-ready');
+
+  if(entry){
+    const m=mealById(entry.mealId);
+    if(m){
+      const chip=document.createElement('div');
+      chip.className='slot-meal';
+      chip.style.borderLeftColor=m.color;
+      chip.draggable=true;
+      chip.innerHTML=`
+        <button class="sm-del" title="Remove">&times;</button>
+        <span class="sm-name">${esc(m.name)}</span>
+        <div class="sm-serv">
+          <button class="serv-btn" data-act="dec" title="Fewer servings">−</button>
+          <span class="serv-n">${entry.servings} serv</span>
+          <button class="serv-btn" data-act="inc" title="More servings">+</button>
+        </div>`;
+      chip.querySelector('.sm-del').addEventListener('click',e=>{
+        e.stopPropagation();
+        state.plan[day][slot]=null; save(); renderWeek(); updateGroceryBadge();
+      });
+      chip.querySelectorAll('.serv-btn').forEach(b=>b.addEventListener('click',e=>{
+        e.stopPropagation();
+        const delta=b.dataset.act==='inc'?1:-1;
+        entry.servings=Math.max(1,entry.servings+delta);
+        save(); renderWeek(); updateGroceryBadge();
+      }));
+      chip.addEventListener('dragstart',e=>{
+        dragMealId=m.id; dragFrom={day,slot};
+        e.dataTransfer.effectAllowed='move';
+        try{e.dataTransfer.setData('text/plain',m.id);}catch(_){}
+      });
+      cell.appendChild(chip);
+    }
+  }
+
+  // drop handlers
+  cell.addEventListener('dragover',e=>{ e.preventDefault(); cell.classList.add('droptarget'); });
+  cell.addEventListener('dragleave',()=>cell.classList.remove('droptarget'));
+  cell.addEventListener('drop',e=>{
+    e.preventDefault(); cell.classList.remove('droptarget');
+    if(!dragMealId) return;
+    assign(day,slot,dragMealId,dragFrom);
+    dragMealId=null; dragFrom=null;
+  });
+
+  // tap-to-assign
+  cell.addEventListener('click',()=>{
+    if(selectedMealId){
+      assign(day,slot,selectedMealId,null);
+      selectMeal(null);
+    }
+  });
+
+  return cell;
+}
+
+function assign(day,slot,mealId,from){
+  let servings=baseServings(mealId);
+  // moving an existing chip carries its servings along, and clears its origin
+  if(from){
+    const src=state.plan[from.day][from.slot];
+    if(src&&src.mealId===mealId) servings=src.servings;
+    state.plan[from.day][from.slot]=null;
+  }
+  state.plan[day][slot]={mealId, servings};
+  save(); renderWeek(); updateGroceryBadge();
+}
+
+/* ---------------- Selection (tap flow) ---------------- */
+let selectedMealId=null;
+let dragMealId=null;
+let dragFrom=null;
+
+function selectMeal(id){
+  selectedMealId = (selectedMealId===id)?null:id;
+  const hint=document.getElementById('libHint');
+  if(selectedMealId){
+    const m=mealById(selectedMealId);
+    hint.innerHTML=`<b style="color:var(--accent)">${esc(m.name)}</b> selected — tap a slot to place it.`;
+  }else{
+    hint.textContent='Drag a meal onto a slot, or tap a meal then tap a slot.';
+  }
+  renderLibrary();
+  renderWeek();
+}
+
+/* ---------------- Grocery list ---------------- */
+// Parse "2 Chicken breast" => {qty:'2', name:'Chicken breast'}. Qty optional.
+function parseIng(line){
+  const t=line.trim();
+  const m=t.match(/^([\d]+(?:[.,/]\d+)?(?:\s*(?:cups?|cup|tbsp|tsp|g|kg|ml|l|oz|lb|cloves?|cans?|slices?|pieces?))?)\s+(.+)$/i);
+  if(m){ return {qty:m[1].trim(), name:m[2].trim()}; }
+  return {qty:'', name:t};
+}
+function groceryKey(name){ return name.toLowerCase(); }
+
+// Pull a number (incl. simple fractions like "1/2") and its unit out of a qty string.
+function parseQtyNum(qty){
+  const mm=qty.match(/^(\d+(?:[.,]\d+)?|\d+\/\d+)\s*(.*)$/);
+  if(!mm) return null;
+  let num;
+  if(mm[1].includes('/')){ const [a,b]=mm[1].split('/'); num=parseFloat(a)/parseFloat(b); }
+  else num=parseFloat(mm[1].replace(',','.'));
+  if(!isFinite(num)) return null;
+  return {num, unit:mm[2].trim().toLowerCase()};
+}
+
+function buildGrocery(){
+  // merge across all planned meals, scaling each meal's amounts by its servings
+  const map={}; // key -> {name, byUnit:{unit:number}, plain:count-without-a-number}
+  DAYS.forEach(d=>SLOTS.forEach(s=>{
+    const entry=state.plan[d][s]; if(!entry) return;
+    const m=mealById(entry.mealId); if(!m) return;
+    const factor=entry.servings/baseServings(entry.mealId);
+    m.ings.forEach(line=>{
+      if(!line.trim()) return;
+      const {qty,name}=parseIng(line);
+      const key=groceryKey(name);
+      const e=map[key]||(map[key]={name, byUnit:{}, plain:0});
+      const parsed=qty?parseQtyNum(qty):null;
+      if(parsed){
+        e.byUnit[parsed.unit]=(e.byUnit[parsed.unit]||0)+parsed.num*factor;
+      }else{
+        e.plain++;
+      }
+    });
+  }));
+  return map;
+}
+
+function summariseQty(entry){
+  const parts=[];
+  Object.keys(entry.byUnit).forEach(u=>{
+    let n=entry.byUnit[u];
+    n=Number.isInteger(n)?n:+n.toFixed(2);
+    parts.push(`${n}${u?' '+u:''}`);
+  });
+  if(parts.length===0) return entry.plain>1?`×${entry.plain}`:'';
+  // same-unit amounts are already summed; different units are shown side by side
+  return parts.join(' + ');
+}
+
+let hideChecked=false;
+function renderGrocery(){
+  const el=document.getElementById('grocery');
+  const map=buildGrocery();
+  const keys=Object.keys(map);
+  el.innerHTML='';
+
+  if(keys.length===0){
+    el.innerHTML=`<div class="empty"><div class="big">🛒</div><b>Your grocery list is empty.</b><br>Add meals to your week and ingredients appear here automatically.</div>`;
+    document.getElementById('gCount').textContent='';
+    return;
+  }
+
+  // group by category
+  const groups={};
+  keys.forEach(k=>{
+    const cat=categoryOf(map[k].name);
+    (groups[cat]=groups[cat]||[]).push(k);
+  });
+
+  let total=0, done=0;
+  CAT_ORDER.forEach(cat=>{
+    const ks=groups[cat]; if(!ks) return;
+    ks.sort((a,b)=>map[a].name.localeCompare(map[b].name));
+    const group=document.createElement('div');
+    group.className='cat-group';
+    group.innerHTML=`<h3>${cat}</h3>`;
+    ks.forEach(k=>{
+      total++;
+      const entry=map[k];
+      const isDone=!!state.checked[k];
+      if(isDone) done++;
+      if(hideChecked&&isDone) return;
+      const qty=summariseQty(entry);
+      const item=document.createElement('div');
+      item.className='g-item'+(isDone?' done':'');
+      item.innerHTML=`
+        <div class="check"><svg viewBox="0 0 24 24" fill="none" stroke="#0b0e14" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+        <div class="g-text"><div class="g-name">${esc(entry.name)}</div>${qty?`<div class="g-qty">${esc(qty)}</div>`:''}</div>`;
+      item.addEventListener('click',()=>{
+        if(state.checked[k]) delete state.checked[k]; else state.checked[k]=true;
+        save(); renderGrocery(); updateGroceryBadge();
+      });
+      group.appendChild(item);
+    });
+    if(group.children.length>1) el.appendChild(group);
+  });
+
+  document.getElementById('gCount').textContent=`${done} of ${total} picked up`;
+}
+
+function updateGroceryBadge(){
+  const map=buildGrocery();
+  const total=Object.keys(map).length;
+  const done=Object.keys(map).filter(k=>state.checked[k]).length;
+  document.getElementById('gBadge').textContent=total?`${total-done}`:'0';
+}
+
+function toggleChecked(){
+  hideChecked=!hideChecked;
+  document.getElementById('toggleCheckedBtn').textContent=hideChecked?'Show checked':'Hide checked';
+  renderGrocery();
+}
+function uncheckAll(){
+  state.checked={}; save(); renderGrocery(); updateGroceryBadge();
+  toast('Cleared all checkmarks');
+}
+
+/* ---------------- Meal editor ---------------- */
+let editingMealId=null;
+let pickedColor=COLORS[0];
+
+function renderSwatches(){
+  const el=document.getElementById('swatches');
+  el.innerHTML='';
+  COLORS.forEach(c=>{
+    const b=document.createElement('button');
+    b.style.background=c;
+    b.className=(c===pickedColor?'on':'');
+    b.onclick=()=>{ pickedColor=c; renderSwatches(); };
+    el.appendChild(b);
+  });
+}
+
+function openMealModal(id){
+  editingMealId=id||null;
+  const title=document.getElementById('mealModalTitle');
+  const nameI=document.getElementById('mealName');
+  const ingsI=document.getElementById('mealIngs');
+  const servI=document.getElementById('mealServings');
+  if(editingMealId){
+    const m=mealById(editingMealId);
+    title.textContent='Edit Meal';
+    nameI.value=m.name;
+    servI.value=m.servings;
+    ingsI.value=m.ings.join('\n');
+    pickedColor=m.color;
+    showDeleteBtn(true);
+  }else{
+    title.textContent='New Meal';
+    nameI.value=''; ingsI.value=''; servI.value=2;
+    pickedColor=COLORS[Math.floor(Math.random()*COLORS.length)];
+    showDeleteBtn(false);
+  }
+  renderSwatches();
+  document.getElementById('mealOverlay').classList.add('open');
+  setTimeout(()=>nameI.focus(),50);
+}
+function showDeleteBtn(show){
+  const foot=document.querySelector('#mealOverlay .modal-foot');
+  let del=document.getElementById('mealDeleteBtn');
+  if(show && !del){
+    del=document.createElement('button');
+    del.id='mealDeleteBtn';
+    del.className='btn ghost danger';
+    del.style.marginRight='auto';
+    del.textContent='Delete';
+    del.onclick=deleteMeal;
+    foot.insertBefore(del,foot.firstChild);
+  }else if(!show && del){
+    del.remove();
+  }
+}
+function closeMealModal(){ document.getElementById('mealOverlay').classList.remove('open'); }
+
+function saveMeal(){
+  const name=document.getElementById('mealName').value.trim();
+  const ings=document.getElementById('mealIngs').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  let servings=parseInt(document.getElementById('mealServings').value,10);
+  if(!(servings>=1)) servings=1;
+  if(!name){ toast('Give the meal a name'); return; }
+  if(editingMealId){
+    const m=mealById(editingMealId);
+    m.name=name; m.ings=ings; m.color=pickedColor; m.servings=servings;
+    toast('Meal updated');
+  }else{
+    state.meals.push({id:uid(),name,ings,color:pickedColor,servings});
+    toast('Meal added');
+  }
+  save(); closeMealModal(); renderLibrary(); renderWeek(); renderGrocery(); updateGroceryBadge();
+}
+
+function deleteMeal(){
+  if(!editingMealId) return;
+  const m=mealById(editingMealId);
+  if(!confirm(`Delete "${m.name}"? It will be removed from your week too.`)) return;
+  state.meals=state.meals.filter(x=>x.id!==editingMealId);
+  DAYS.forEach(d=>SLOTS.forEach(s=>{ const e=state.plan[d][s]; if(e&&e.mealId===editingMealId) state.plan[d][s]=null; }));
+  save(); closeMealModal();
+  renderLibrary(); renderWeek(); renderGrocery(); updateGroceryBadge();
+  toast('Meal deleted');
+}
+
+function clearWeek(){
+  if(!confirm('Clear all meals from this week?')) return;
+  DAYS.forEach(d=>SLOTS.forEach(s=>state.plan[d][s]=null));
+  save(); renderWeek(); renderGrocery(); updateGroceryBadge();
+  toast('Week cleared');
+}
+
+/* ---------------- View switch ---------------- */
+function switchView(v){
+  document.getElementById('view-plan').classList.toggle('active',v==='plan');
+  document.getElementById('view-grocery').classList.toggle('active',v==='grocery');
+  document.getElementById('tab-plan').classList.toggle('active',v==='plan');
+  document.getElementById('tab-grocery').classList.toggle('active',v==='grocery');
+  if(v==='grocery') renderGrocery();
+}
+
+/* ---------------- Utils ---------------- */
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+let toastTimer=null;
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.classList.remove('show'),1800);
+}
+
+// close modal on overlay click / Esc
+document.getElementById('mealOverlay').addEventListener('click',e=>{
+  if(e.target.id==='mealOverlay') closeMealModal();
+});
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeMealModal(); });
+
+/* ---------------- Init ---------------- */
+renderLibrary();
+renderWeek();
+updateGroceryBadge();
+</script>
+</body>
+</html>
